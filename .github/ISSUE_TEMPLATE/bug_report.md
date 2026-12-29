@@ -14,7 +14,7 @@ type: Bug
 
 ## Steps to Reproduce
 
-1. Start the server with: `TBXM_HOST=... TBXM_PORT=... TBXM_ROOT=... TBXM_COMPRESSION=... TBXM_MAINTENANCE=...`
+1. Start the server with a `TBXWConfig` file containing: `TBXM_HOST=... TBXM_PORT=... TBXM_ROOT=... TBXM_COMPRESSION=... TBXM_MAINTENANCE=...`
 2. Request '...'
 3. See error
 

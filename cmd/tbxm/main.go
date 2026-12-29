@@ -2,6 +2,7 @@ package main
 
 import (
 	"log/slog"
+	"net/http"
 	"os"
 
 	"tbxm/internal/config"
@@ -10,9 +11,20 @@ import (
 )
 
 func main() {
-	cfg, err := config.Load()
+	path, err := config.Path()
+	var cfg config.Config
 	if err == nil {
-		err = server.Run(cfg, web.NewHandler(cfg))
+		cfg, err = config.Load(path)
+	}
+	if err == nil {
+		reload := func() (config.Config, http.Handler, error) {
+			cfg, err := config.Load(path)
+			if err != nil {
+				return config.Config{}, nil, err
+			}
+			return cfg, web.NewHandler(cfg), nil
+		}
+		err = server.Run(cfg, web.NewHandler(cfg), reload)
 	}
 	if err != nil {
 		slog.Error("server stopped", "error", err)

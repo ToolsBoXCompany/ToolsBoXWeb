@@ -11,16 +11,20 @@ COPY cmd ./cmd
 COPY internal ./internal
 
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/tbxm ./cmd/tbxm
+RUN mkdir -p /out/opt/tbxm && printf '%s\n' \
+    'TBXM_HOST=0.0.0.0' \
+    'TBXM_PORT=8000' \
+    'TBXM_ROOT=/var/www/tbxm' \
+    'TBXM_ALLOW_DOTFILES=' \
+    'TBXM_COMPRESSION=true' \
+    'TBXM_MAINTENANCE=false' > /out/opt/tbxm/TBXWConfig
 
 FROM scratch
 
 COPY --from=build /out/tbxm /tbxm
+COPY --from=build /out/opt/tbxm/TBXWConfig /opt/tbxm/TBXWConfig
 
-ENV TBXM_HOST=0.0.0.0 \
-    TBXM_PORT=8000 \
-    TBXM_ROOT=/var/www/tbxm \
-    TBXM_COMPRESSION=true \
-    TBXM_MAINTENANCE=false
+ENV TBXM_CONFIG=/opt/tbxm/TBXWConfig
 
 EXPOSE 8000
 

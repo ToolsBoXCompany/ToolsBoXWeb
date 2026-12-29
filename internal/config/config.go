@@ -9,6 +9,22 @@ import (
 	"strings"
 )
 
+const (
+	// RecommendedPath is the recommended location for the configuration file.
+	RecommendedPath = "/opt/tbxm/TBXWConfig"
+
+	envConfigPath = "TBXM_CONFIG"
+)
+
+var knownKeys = map[string]bool{
+	"TBXM_HOST":           true,
+	"TBXM_PORT":           true,
+	"TBXM_ROOT":           true,
+	"TBXM_ALLOW_DOTFILES": true,
+	"TBXM_COMPRESSION":    true,
+	"TBXM_MAINTENANCE":    true,
+}
+
 type Config struct {
 	Host string
 	Port string
@@ -21,14 +37,30 @@ type Config struct {
 	Maintenance bool
 }
 
-func Load() (Config, error) {
-	cfg := Config{}
+// Path returns the configuration file path from TBXM_CONFIG. It returns an
+// error when TBXM_CONFIG is unset or empty.
+func Path() (string, error) {
+	path := strings.TrimSpace(os.Getenv(envConfigPath))
+	if path == "" {
+		return "", errors.New("TBXM_CONFIG must be set")
+	}
+	return path, nil
+}
 
-	var err error
-	if cfg.Host, err = requiredEnv("TBXM_HOST"); err != nil {
+// Load reads and validates the configuration file at path. Only the values in
+// the file are used; other TBXM_* environment variables are ignored.
+func Load(path string) (Config, error) {
+	values, err := readFile(path)
+	if err != nil {
 		return Config{}, err
 	}
-	if cfg.Port, err = requiredEnv("TBXM_PORT"); err != nil {
+
+	cfg := Config{}
+
+	if cfg.Host, err = requiredValue(values, "TBXM_HOST"); err != nil {
+		return Config{}, err
+	}
+	if cfg.Port, err = requiredValue(values, "TBXM_PORT"); err != nil {
 		return Config{}, err
 	}
 	port, err := strconv.ParseUint(cfg.Port, 10, 16)
@@ -36,7 +68,7 @@ func Load() (Config, error) {
 		return Config{}, errors.New("TBXM_PORT must be an integer between 1 and 65535")
 	}
 	cfg.Port = strconv.FormatUint(port, 10)
-	if cfg.Root, err = requiredEnv("TBXM_ROOT"); err != nil {
+	if cfg.Root, err = requiredValue(values, "TBXM_ROOT"); err != nil {
 		return Config{}, err
 	}
 
@@ -49,17 +81,53 @@ func Load() (Config, error) {
 		return Config{}, errors.New("TBXM_ROOT must not be the filesystem root")
 	}
 
-	cfg.AllowDotfiles, err = dotfilesFromEnv("TBXM_ALLOW_DOTFILES")
+	cfg.AllowDotfiles, err = dotfilesFromValue("TBXM_ALLOW_DOTFILES", values["TBXM_ALLOW_DOTFILES"])
 	if err != nil {
 		return Config{}, err
 	}
-	if cfg.Compression, err = requiredBool("TBXM_COMPRESSION"); err != nil {
+	if cfg.Compression, err = requiredBool(values, "TBXM_COMPRESSION"); err != nil {
 		return Config{}, err
 	}
-	if cfg.Maintenance, err = requiredBool("TBXM_MAINTENANCE"); err != nil {
+	if cfg.Maintenance, err = requiredBool(values, "TBXM_MAINTENANCE"); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+func readFile(path string) (map[string]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read configuration file %s: %w", path, err)
+	}
+
+	values := make(map[string]string)
+	for i, raw := range strings.Split(string(data), "\n") {
+		lineNo := i + 1
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			return nil, fmt.Errorf("%s:%d: expected KEY=VALUE", path, lineNo)
+		}
+		key = strings.TrimSpace(key)
+		if key == "" || strings.ContainsAny(key, " \t") {
+			return nil, fmt.Errorf("%s:%d: invalid setting name %q", path, lineNo, key)
+		}
+		if !knownKeys[key] {
+			return nil, fmt.Errorf("%s:%d: unknown setting %q", path, lineNo, key)
+		}
+		value = strings.TrimSpace(value)
+		if len(value) >= 2 {
+			if (value[0] == '"' && value[len(value)-1] == '"') ||
+				(value[0] == '\'' && value[len(value)-1] == '\'') {
+				value = value[1 : len(value)-1]
+			}
+		}
+		values[key] = value
+	}
+	return values, nil
 }
 
 // isFilesystemRoot also catches relative paths and symlinks leading to "/".
@@ -71,16 +139,16 @@ func isFilesystemRoot(dir string) bool {
 	return err == nil && filepath.Dir(resolved) == resolved
 }
 
-func requiredEnv(key string) (string, error) {
-	value := os.Getenv(key)
+func requiredValue(values map[string]string, key string) (string, error) {
+	value := values[key]
 	if value == "" {
 		return "", fmt.Errorf("%s must be set", key)
 	}
 	return value, nil
 }
 
-func requiredBool(key string) (bool, error) {
-	value, err := requiredEnv(key)
+func requiredBool(values map[string]string, key string) (bool, error) {
+	value, err := requiredValue(values, key)
 	if err != nil {
 		return false, err
 	}
@@ -91,9 +159,9 @@ func requiredBool(key string) (bool, error) {
 	return parsed, nil
 }
 
-func dotfilesFromEnv(key string) ([]string, error) {
+func dotfilesFromValue(key, value string) ([]string, error) {
 	var names []string
-	for _, name := range strings.Split(os.Getenv(key), ",") {
+	for _, name := range strings.Split(value, ",") {
 		name = strings.TrimSpace(name)
 		if name == "" {
 			continue

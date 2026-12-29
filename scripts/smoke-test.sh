@@ -39,8 +39,25 @@ fail() {
   exit 1
 }
 
+config="$work/TBXWConfig"
+
+write_config() {
+  local maintenance="$1"
+  cat >"$config" <<EOF
+# TBXM configuration
+TBXM_HOST=127.0.0.1
+TBXM_PORT=$port
+TBXM_ROOT=$site
+TBXM_ALLOW_DOTFILES=
+TBXM_COMPRESSION=true
+TBXM_MAINTENANCE=$maintenance
+EOF
+  chmod 755 "$config"
+}
+
 start_server() {
-  env TBXM_HOST=127.0.0.1 TBXM_PORT="$port" TBXM_ROOT="$site" TBXM_COMPRESSION=true TBXM_MAINTENANCE=false "$@" "$binary" >"$work/server.log" 2>&1 &
+  write_config false
+  env TBXM_CONFIG="$config" "$@" "$binary" >"$work/server.log" 2>&1 &
   pid=$!
   base="http://127.0.0.1:${port}"
   for _ in $(seq 1 100); do
@@ -136,14 +153,29 @@ expect_status 404 -I "$base/missing"
 expect_status 405 -X POST "$base/"
 expect_header "Allow" "GET, HEAD" -X POST "$base/"
 
-stop_server
-
-start_server TBXM_MAINTENANCE=true
+write_config true
+kill -HUP "$pid"
+for _ in $(seq 1 100); do
+  if [ "$(http_status "$base/")" = "503" ]; then
+    break
+  fi
+  sleep 0.1
+done
 
 expect_status 503 "$base/"
 expect_header "Retry-After" "3600" "$base/"
 expect_header "Cache-Control" "no-store" "$base/"
 expect_status 503 "$base/.env"
+
+write_config false
+kill -HUP "$pid"
+for _ in $(seq 1 100); do
+  if [ "$(http_status "$base/")" = "200" ]; then
+    break
+  fi
+  sleep 0.1
+done
+expect_body "home page" "$base/"
 
 stop_server
 

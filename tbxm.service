@@ -5,12 +5,8 @@ After=network.target
 [Service]
 Type=simple
 ExecStart=/opt/tbxm/server
-Environment=TBXM_HOST=127.0.0.1
-Environment=TBXM_PORT=8000
-Environment=TBXM_ROOT=/var/www/tbxm
-Environment=TBXM_ALLOW_DOTFILES=
-Environment=TBXM_COMPRESSION=true
-Environment=TBXM_MAINTENANCE=false
+ExecReload=/bin/kill -HUP $MAINPID
+Environment=TBXM_CONFIG=/opt/tbxm/TBXWConfig
 User=www-data
 Group=www-data
 Restart=on-failure

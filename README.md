@@ -30,11 +30,24 @@ www.tbxm.org {
 
 ## Run
 
-```sh
-TBXM_HOST=127.0.0.1 TBXM_PORT=8000 TBXM_ROOT=/var/www/tbxm TBXM_COMPRESSION=true TBXM_MAINTENANCE=false go run ./cmd/tbxm
+The server reads all of its settings from a configuration file. It refuses to
+start if `TBXM_CONFIG` is not set. `/opt/tbxm/TBXWConfig` is the recommended
+location, and `tbxm.service` sets only that one variable:
+
+```ini
+Environment=TBXM_CONFIG=/opt/tbxm/TBXWConfig
 ```
 
-Configuration:
+Create the configuration file with:
+
+```sh
+sudo install -d -m 755 /opt/tbxm
+sudo install -m 755 TBXWConfig /opt/tbxm/TBXWConfig
+```
+
+`TBXWConfig` contains one `KEY=VALUE` setting per line. Blank lines and lines
+starting with `#` are ignored, and values may be wrapped in single or double
+quotes. The file contains:
 
 | Variable | Required | Description |
 | --- | --- | --- |
@@ -45,9 +58,17 @@ Configuration:
 | `TBXM_COMPRESSION` | yes | Gzip text responses (HTML, CSS, JavaScript, JSON, SVG) for clients that accept it (`true` or `false`) |
 | `TBXM_MAINTENANCE` | yes | Serve a `503` maintenance page for every request (`true` or `false`) |
 
-The server refuses to start if any required variable is missing or empty, or
-if `TBXM_PORT` is not a valid port, except `TBXM_ALLOW_DOTFILES`, which is
+The server refuses to start if the configuration file is missing, if any
+required variable is missing or empty, if an unknown setting is present, or if
+`TBXM_PORT` is not a valid port, except `TBXM_ALLOW_DOTFILES`, which is
 optional.
+
+For local development, create a file with the same settings and point
+`TBXM_CONFIG` at it:
+
+```sh
+TBXM_CONFIG=/path/to/TBXWConfig go run ./cmd/tbxm
+```
 
 Place an `index.html` in each directory intended to be served. Directories
 without one return 404 rather than exposing a file listing.
@@ -58,14 +79,18 @@ a built-in default page.
 
 When `TBXM_MAINTENANCE=true`, every request receives a `503 Service Unavailable`
 page with a `Retry-After` header, regardless of the requested path or method.
-The page is built into the server binary. Configuration is read at startup, so
-after changing `tbxm.service`, apply it with:
+The page is built into the server binary. Configuration is read at startup and
+reloaded in memory on `SIGHUP`. After editing `/opt/tbxm/TBXWConfig`, apply the
+changes without restarting the service:
 
 ```sh
-sudo systemctl restart tbxm
+sudo systemctl reload tbxm
 ```
 
-Set `TBXM_MAINTENANCE=false` and restart again to bring the site back.
+The server validates the new file before applying it. If it is invalid, the
+error is logged and the previous configuration stays active. A changed
+`TBXM_HOST` or `TBXM_PORT` is applied by rebinding the listener as well. Set
+`TBXM_MAINTENANCE=false`, run `systemctl reload tbxm`, and the site is back.
 
 Any path segment starting with a `.` returns 404, except names listed in
 `TBXM_ALLOW_DOTFILES` and `.well-known`. `.git` and `.env`
@@ -91,9 +116,19 @@ docker run --rm -p 127.0.0.1:8000:8000 -v /path/to/site:/var/www/tbxm:ro tbxm
 ```
 
 The image is based on `scratch` and runs as a non-root user (UID/GID `65532`).
-It defaults to `TBXM_HOST=0.0.0.0`, `TBXM_PORT=8000`, `TBXM_ROOT=/var/www/tbxm`,
-`TBXM_COMPRESSION=true`, and `TBXM_MAINTENANCE=false`; override them with `-e`
-if needed. The mounted site must be readable by UID `65532`.
+It ships a configuration file at `/opt/tbxm/TBXWConfig` with
+`TBXM_HOST=0.0.0.0`, `TBXM_PORT=8000`, `TBXM_ROOT=/var/www/tbxm`,
+`TBXM_COMPRESSION=true`, and `TBXM_MAINTENANCE=false`. Mount your own
+configuration file over it if needed:
+
+```sh
+docker run --rm -p 127.0.0.1:8000:8000 \
+  -v /path/to/site:/var/www/tbxm:ro \
+  -v /path/to/TBXWConfig:/opt/tbxm/TBXWConfig:ro \
+  tbxm
+```
+
+The mounted site must be readable by UID `65532`.
 
 Each release publishes the image to the GitHub Container Registry as
 `ghcr.io/toolsboxcompany/toolsboxweb`, tagged with the release tag, plus `latest`
@@ -175,7 +210,7 @@ gh attestation verify server --repo ToolsBoXCompany/ToolsBoXWeb
 ## Source layout
 
 - `cmd/tbxm`: executable entry point.
-- `internal/config`: environment configuration and validation.
+- `internal/config`: configuration file parsing and validation.
 - `internal/server`: HTTP listener, timeouts, logging, and graceful shutdown.
 - `internal/web`: composition of the website handler.
 - `internal/web/urls`: clean URLs and `.html` redirects.

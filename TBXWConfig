@@ -1,0 +1,11 @@
+# TBXM configuration file.
+# Default location: /opt/tbxm/TBXWConfig
+# Permissions: chmod 755 /opt/tbxm/TBXWConfig
+# Apply changes with: systemctl reload tbxm
+
+TBXM_HOST=127.0.0.1
+TBXM_PORT=8000
+TBXM_ROOT=/var/www/tbxm
+TBXM_ALLOW_DOTFILES=
+TBXM_COMPRESSION=true
+TBXM_MAINTENANCE=false
