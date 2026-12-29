@@ -75,6 +75,7 @@ jobs:
         env:
           RELEASE_NAME_RAW: ${{ inputs.name }}
           RELEASE_TAG_RAW: ${{ inputs.tag }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           trim() {
             local value="$1"
@@ -94,6 +95,18 @@ jobs:
             echo "::error::The release tag is required."
             exit 1
           fi
+
+          if [ "$BRANCH" = "server-edition" ]; then
+            case "$NAME" in
+              *"[SERVER EDITION]") ;;
+              *) NAME="${NAME} [SERVER EDITION]" ;;
+            esac
+            case "$TAG" in
+              *-server) ;;
+              *) TAG="${TAG}-server" ;;
+            esac
+          fi
+
           if [[ ! "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
             echo "::error::Invalid tag '$TAG': use only letters, digits, '.', '_' and '-', and do not start with a punctuation character."
             exit 1
