@@ -5,6 +5,9 @@ After=network.target
 [Service]
 Type=simple
 ExecStart=/opt/tbxm/server
+ExecReload=/bin/kill -HUP $MAINPID
+# Legacy configuration kept for existing deployments.
+# Migrate to /opt/tbxm/TBXWConfig; environment variables will be removed.
 Environment=TBXM_HOST=127.0.0.1
 Environment=TBXM_PORT=8000
 Environment=TBXM_ROOT=/var/www/tbxm

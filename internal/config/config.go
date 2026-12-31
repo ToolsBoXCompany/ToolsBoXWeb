@@ -8,6 +8,30 @@ import (
 	"strings"
 )
 
+const (
+	// RecommendedPath is the recommended location for the configuration file.
+	RecommendedPath = "/opt/tbxm/TBXWConfig"
+
+	envConfigPath = "TBXM_CONFIG"
+)
+
+var knownKeys = map[string]bool{
+	"TBXM_HOST":           true,
+	"TBXM_PORT":           true,
+	"TBXM_ROOT":           true,
+	"TBXM_ALLOW_DOTFILES": true,
+	"TBXM_COMPRESSION":    true,
+	"TBXM_MAINTENANCE":    true,
+}
+
+// Source tells where the active configuration was loaded from.
+type Source string
+
+const (
+	SourceFile        Source = "file"
+	SourceEnvironment Source = "environment"
+)
+
 type Config struct {
 	Host string
 	Port string
@@ -18,16 +42,70 @@ type Config struct {
 	Compression bool
 
 	Maintenance bool
+
+	// Source is where the configuration was loaded from.
+	Source Source
+
+	// FileError records why the configuration file was not used when Source is
+	// SourceEnvironment. It is empty when no file existed or when the file was
+	// used.
+	FileError string
 }
 
+// Path returns the configuration file path from TBXM_CONFIG, or
+// RecommendedPath when TBXM_CONFIG is unset or empty.
+func Path() string {
+	if path := strings.TrimSpace(os.Getenv(envConfigPath)); path != "" {
+		return path
+	}
+	return RecommendedPath
+}
+
+// Load loads configuration from the TBXWConfig file. If the file cannot be used
+// (missing, malformed, invalid, or incomplete), it falls back to the legacy
+// TBXM_* environment variables. Source indicates which configuration won.
 func Load() (Config, error) {
+	path := Path()
+
+	cfg, fileErr := loadFile(path)
+	if fileErr == nil {
+		cfg.Source = SourceFile
+		return cfg, nil
+	}
+
+	cfg, envErr := loadEnv()
+	if envErr == nil {
+		cfg.Source = SourceEnvironment
+		cfg.FileError = fileErr.Error()
+		return cfg, nil
+	}
+
+	if hasLegacyEnv() {
+		return Config{}, fmt.Errorf("configuration file %s failed: %v; environment configuration failed: %w", path, fileErr, envErr)
+	}
+	return Config{}, fmt.Errorf("configuration file %s failed: %v; environment configuration unavailable: %v", path, fileErr, envErr)
+}
+
+func loadFile(path string) (Config, error) {
+	values, err := readFile(path)
+	if err != nil {
+		return Config{}, err
+	}
+	return buildConfig(func(key string) string { return values[key] })
+}
+
+func loadEnv() (Config, error) {
+	return buildConfig(os.Getenv)
+}
+
+func buildConfig(get func(string) string) (Config, error) {
 	cfg := Config{}
 
 	var err error
-	if cfg.Host, err = requiredEnv("TBXM_HOST"); err != nil {
+	if cfg.Host, err = requiredValue(get, "TBXM_HOST"); err != nil {
 		return Config{}, err
 	}
-	if cfg.Port, err = requiredEnv("TBXM_PORT"); err != nil {
+	if cfg.Port, err = requiredValue(get, "TBXM_PORT"); err != nil {
 		return Config{}, err
 	}
 	port, err := strconv.ParseUint(cfg.Port, 10, 16)
@@ -35,7 +113,7 @@ func Load() (Config, error) {
 		return Config{}, errors.New("TBXM_PORT must be an integer between 1 and 65535")
 	}
 	cfg.Port = strconv.FormatUint(port, 10)
-	if cfg.Root, err = requiredEnv("TBXM_ROOT"); err != nil {
+	if cfg.Root, err = requiredValue(get, "TBXM_ROOT"); err != nil {
 		return Config{}, err
 	}
 
@@ -44,29 +122,77 @@ func Load() (Config, error) {
 		return Config{}, errors.New("TBXM_ROOT must point to an existing directory")
 	}
 
-	cfg.AllowDotfiles, err = dotfilesFromEnv("TBXM_ALLOW_DOTFILES")
+	cfg.AllowDotfiles, err = dotfilesFromValue("TBXM_ALLOW_DOTFILES", get("TBXM_ALLOW_DOTFILES"))
 	if err != nil {
 		return Config{}, err
 	}
-	if cfg.Compression, err = requiredBool("TBXM_COMPRESSION"); err != nil {
+	if cfg.Compression, err = requiredBool(get, "TBXM_COMPRESSION"); err != nil {
 		return Config{}, err
 	}
-	if cfg.Maintenance, err = requiredBool("TBXM_MAINTENANCE"); err != nil {
+	if cfg.Maintenance, err = requiredBool(get, "TBXM_MAINTENANCE"); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
 }
 
-func requiredEnv(key string) (string, error) {
-	value := os.Getenv(key)
+func readFile(path string) (map[string]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+
+	values := make(map[string]string)
+	for i, raw := range strings.Split(string(data), "\n") {
+		lineNo := i + 1
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			return nil, fmt.Errorf("%s:%d: expected KEY=VALUE", path, lineNo)
+		}
+		key = strings.TrimSpace(key)
+		if key == "" || strings.ContainsAny(key, " \t") {
+			return nil, fmt.Errorf("%s:%d: invalid setting name %q", path, lineNo, key)
+		}
+		if !knownKeys[key] {
+			return nil, fmt.Errorf("%s:%d: unknown setting %q", path, lineNo, key)
+		}
+		value = strings.TrimSpace(value)
+		if len(value) >= 2 {
+			if (value[0] == '"' && value[len(value)-1] == '"') ||
+				(value[0] == '\'' && value[len(value)-1] == '\'') {
+				value = value[1 : len(value)-1]
+			}
+		}
+		values[key] = value
+	}
+	return values, nil
+}
+
+func hasLegacyEnv() bool {
+	for key := range knownKeys {
+		if key == "TBXM_ALLOW_DOTFILES" {
+			continue
+		}
+		if os.Getenv(key) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func requiredValue(get func(string) string, key string) (string, error) {
+	value := get(key)
 	if value == "" {
 		return "", fmt.Errorf("%s must be set", key)
 	}
 	return value, nil
 }
 
-func requiredBool(key string) (bool, error) {
-	value, err := requiredEnv(key)
+func requiredBool(get func(string) string, key string) (bool, error) {
+	value, err := requiredValue(get, key)
 	if err != nil {
 		return false, err
 	}
@@ -77,9 +203,9 @@ func requiredBool(key string) (bool, error) {
 	return parsed, nil
 }
 
-func dotfilesFromEnv(key string) ([]string, error) {
+func dotfilesFromValue(key, value string) ([]string, error) {
 	var names []string
-	for _, name := range strings.Split(os.Getenv(key), ",") {
+	for _, name := range strings.Split(value, ",") {
 		name = strings.TrimSpace(name)
 		if name == "" {
 			continue

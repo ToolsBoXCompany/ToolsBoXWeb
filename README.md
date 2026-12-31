@@ -30,8 +30,21 @@ www.tbxm.org {
 
 ## Run
 
+Server Edition prefers a `TBXWConfig` configuration file and keeps legacy
+`TBXM_*` environment variables as a fallback. The file is read from
+`TBXM_CONFIG` when set, otherwise from `/opt/tbxm/TBXWConfig`. If the file is
+missing, malformed, unknown, or incomplete, the server tries the legacy
+environment variables. If the legacy variables work, the server starts and
+prints a migration warning banner; if neither source is valid, it refuses to
+start.
+
+`TBXWConfig` contains one `KEY=VALUE` setting per line. Blank lines and lines
+starting with `#` are ignored, and values may be wrapped in single or double
+quotes. The recommended permissions are `755`:
+
 ```sh
-TBXM_HOST=127.0.0.1 TBXM_PORT=8000 TBXM_ROOT=/var/www/tbxm TBXM_COMPRESSION=true TBXM_MAINTENANCE=false go run ./cmd/tbxm
+sudo install -d -m 755 /opt/tbxm
+sudo install -m 755 TBXWConfig /opt/tbxm/TBXWConfig
 ```
 
 Configuration:
@@ -49,6 +62,17 @@ The server refuses to start if any required variable is missing or empty, or
 if `TBXM_PORT` is not a valid port, except `TBXM_ALLOW_DOTFILES`, which is
 optional.
 
+Environment variable configuration is deprecated and will be removed in one
+to two years. Migrate to `/opt/tbxm/TBXWConfig`; the shipped `tbxm.service`
+keeps the old `Environment=` lines only so existing deployments continue to
+start during the transition.
+
+For local development using the legacy environment fallback:
+
+```sh
+TBXM_HOST=127.0.0.1 TBXM_PORT=8000 TBXM_ROOT=/var/www/tbxm TBXM_COMPRESSION=true TBXM_MAINTENANCE=false go run ./cmd/tbxm
+```
+
 Place an `index.html` in each directory intended to be served. Directories
 without one return 404 rather than exposing a file listing.
 
@@ -58,14 +82,19 @@ a built-in default page.
 
 When `TBXM_MAINTENANCE=true`, every request receives a `503 Service Unavailable`
 page with a `Retry-After` header, regardless of the requested path or method.
-The page is built into the server binary. Configuration is read at startup, so
-after changing `tbxm.service`, apply it with:
+The page is built into the server binary. Configuration is read at startup and
+reloaded in memory on `SIGHUP`. After editing `/opt/tbxm/TBXWConfig`, apply the
+changes without restarting the service:
 
 ```sh
-sudo systemctl restart tbxm
+sudo systemctl reload tbxm
 ```
 
-Set `TBXM_MAINTENANCE=false` and restart again to bring the site back.
+The server validates the new configuration before applying it. If it is
+invalid, the error is logged and the previous configuration stays active. A
+changed `TBXM_HOST` or `TBXM_PORT` is applied by rebinding the listener as
+well. Set `TBXM_MAINTENANCE=false`, run `systemctl reload tbxm`, and the site
+is back.
 
 Any path segment starting with a `.` returns 404, except names listed in
 `TBXM_ALLOW_DOTFILES` and `.well-known`. `.git` and `.env`
@@ -162,7 +191,7 @@ between.
 ## Source layout
 
 - `cmd/tbxm`: executable entry point.
-- `internal/config`: environment configuration and validation.
+- `internal/config`: `TBXWConfig` file parsing, legacy environment fallback, and validation.
 - `internal/server`: HTTP listener, timeouts, logging, and graceful shutdown.
 - `internal/web`: composition of the website handler.
 - `internal/web/urls`: clean URLs and `.html` redirects.

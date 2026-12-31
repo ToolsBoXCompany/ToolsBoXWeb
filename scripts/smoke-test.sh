@@ -92,7 +92,26 @@ expect_header() {
   grep -qi "^${name}: ${expected}" "$work/headers" || fail "$* -> missing header '${name}: ${expected}'"
 }
 
+config="$work/TBXWConfig"
+
+write_config() {
+  local maintenance="$1"
+  cat >"$config" <<EOF
+# TBXM configuration
+TBXM_HOST=127.0.0.1
+TBXM_PORT=$port
+TBXM_ROOT=$site
+TBXM_ALLOW_DOTFILES=
+TBXM_COMPRESSION=true
+TBXM_MAINTENANCE=$maintenance
+EOF
+  chmod 755 "$config"
+}
+
 start_server
+
+grep -q "LEGACY ENVIRONMENT CONFIGURATION IN USE" "$work/server.log" ||
+  fail "legacy environment configuration did not print the migration banner"
 
 expect_body "home page" "$base/"
 expect_header "Cache-Control" "no-cache" "$base/"
@@ -143,6 +162,39 @@ expect_status 503 "$base/"
 expect_header "Retry-After" "3600" "$base/"
 expect_header "Cache-Control" "no-store" "$base/"
 expect_status 503 "$base/.env"
+
+stop_server
+
+write_config false
+start_server TBXM_CONFIG="$config" TBXM_MAINTENANCE=true
+
+expect_body "home page" "$base/"
+if grep -q "LEGACY ENVIRONMENT CONFIGURATION IN USE" "$work/server.log"; then
+  fail "configuration file mode printed the legacy environment banner"
+fi
+
+write_config true
+kill -HUP "$pid"
+for _ in $(seq 1 100); do
+  if [ "$(http_status "$base/")" = "503" ]; then
+    break
+  fi
+  sleep 0.1
+done
+expect_status 503 "$base/"
+expect_header "Retry-After" "3600" "$base/"
+expect_header "Cache-Control" "no-store" "$base/"
+expect_status 503 "$base/.env"
+
+write_config false
+kill -HUP "$pid"
+for _ in $(seq 1 100); do
+  if [ "$(http_status "$base/")" = "200" ]; then
+    break
+  fi
+  sleep 0.1
+done
+expect_body "home page" "$base/"
 
 stop_server
 

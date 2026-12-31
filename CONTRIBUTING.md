@@ -114,7 +114,7 @@ go build ./cmd/tbxm
 Run the server locally:
 
 ```sh
-TBXM_HOST=127.0.0.1 TBXM_PORT=8000 TBXM_ROOT=/var/www/tbxm TBXM_COMPRESSION=true TBXM_MAINTENANCE=false go run ./cmd/tbxm
+TBXM_CONFIG=/opt/tbxm/TBXWConfig go run ./cmd/tbxm
 ```
 
 Manual smoke test:
