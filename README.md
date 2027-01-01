@@ -130,6 +130,29 @@ docker run --rm -p 127.0.0.1:8000:8000 \
 
 The mounted site must be readable by UID `65532`.
 
+The same setup with Docker Compose, in a `compose.yaml` file:
+
+```yaml
+services:
+  tbxm:
+    image: ghcr.io/toolsboxcompany/toolsboxweb:latest
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - /path/to/site:/var/www/tbxm:ro
+      - /path/to/TBXWConfig:/opt/tbxm/TBXWConfig:ro
+    restart: unless-stopped
+```
+
+Then start it with:
+
+```sh
+docker compose up -d
+```
+
+To use an image built locally instead, replace the `image` line with
+`build: .`.
+
 Each release publishes the image to the GitHub Container Registry as
 `ghcr.io/toolsboxcompany/toolsboxweb`, tagged with the release tag, plus `latest`
 for stable releases.
