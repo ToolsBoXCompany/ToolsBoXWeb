@@ -79,7 +79,8 @@ a built-in default page.
 
 When `TBXM_MAINTENANCE=true`, every request receives a `503 Service Unavailable`
 page with a `Retry-After` header, regardless of the requested path or method.
-The page is built into the server binary. Configuration is read at startup and
+The page shown is `503.html` at the site root if it exists, otherwise a built-in
+default page. Configuration is read at startup and
 reloaded in memory on `SIGHUP`. After editing `/opt/tbxm/TBXWConfig`, apply the
 changes without restarting the service:
 

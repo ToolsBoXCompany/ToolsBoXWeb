@@ -27,7 +27,7 @@ func NewHandler(cfg config.Config) http.Handler {
 	handler = security.HideSensitive(handler)
 	handler = security.HideGit(handler)
 	handler = security.AllowMethods(handler)
-	handler = maintenance.Middleware(cfg.Maintenance, handler)
+	handler = maintenance.Middleware(cfg.Maintenance, cfg.Root, handler)
 	handler = security.Headers(handler)
 	return handler
 }
