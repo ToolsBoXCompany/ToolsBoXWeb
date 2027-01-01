@@ -30,13 +30,20 @@ www.tbxm.org {
 
 ## Run
 
-The server reads all of its settings from a configuration file. It refuses to
-start if `TBXM_CONFIG` is not set. `/opt/tbxm/TBXWConfig` is the recommended
-location, and `tbxm.service` sets only that one variable:
+The server reads its settings from a `TBXWConfig` configuration file at
+`TBXM_CONFIG` when set, otherwise at `/opt/tbxm/TBXWConfig`. `tbxm.service`
+sets the path explicitly:
 
 ```ini
 Environment=TBXM_CONFIG=/opt/tbxm/TBXWConfig
 ```
+
+Legacy `TBXM_*` environment variables are still accepted as a fallback when
+the configuration file is missing, malformed, or incomplete. The server then
+starts with a deprecation banner. Environment variable configuration will be
+removed in approximately 6 months; use the `server-edition` branch if you need
+longer environment variable support. If neither the file nor the environment
+configuration is valid, the server refuses to start.
 
 Create the configuration file with:
 
@@ -58,10 +65,10 @@ quotes. The file contains:
 | `TBXM_COMPRESSION` | yes | Gzip text responses (HTML, CSS, JavaScript, JSON, SVG) for clients that accept it (`true` or `false`) |
 | `TBXM_MAINTENANCE` | yes | Serve a `503` maintenance page for every request (`true` or `false`) |
 
-The server refuses to start if the configuration file is missing, if any
-required variable is missing or empty, if an unknown setting is present, or if
-`TBXM_PORT` is not a valid port, except `TBXM_ALLOW_DOTFILES`, which is
-optional.
+The server refuses to start if the configuration file is missing and no valid
+legacy environment variables are set, if any required variable is missing or
+empty, if an unknown setting is present, or if `TBXM_PORT` is not a valid port,
+except `TBXM_ALLOW_DOTFILES`, which is optional.
 
 For local development, create a file with the same settings and point
 `TBXM_CONFIG` at it:
@@ -234,7 +241,7 @@ gh attestation verify server --repo ToolsBoXCompany/ToolsBoXWeb
 ## Source layout
 
 - `cmd/tbxm`: executable entry point.
-- `internal/config`: configuration file parsing and validation.
+- `internal/config`: `TBXWConfig` parsing, legacy environment fallback, and validation.
 - `internal/server`: HTTP listener, timeouts, logging, and graceful shutdown.
 - `internal/web`: composition of the website handler.
 - `internal/web/urls`: clean URLs and `.html` redirects.

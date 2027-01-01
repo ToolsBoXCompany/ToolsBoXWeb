@@ -7,6 +7,30 @@ import (
 	"testing"
 )
 
+func setRequiredEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("TBXM_CONFIG", filepath.Join(t.TempDir(), "TBXWConfig"))
+	t.Setenv("TBXM_HOST", "127.0.0.1")
+	t.Setenv("TBXM_PORT", "8080")
+	t.Setenv("TBXM_ROOT", t.TempDir())
+	t.Setenv("TBXM_COMPRESSION", "true")
+	t.Setenv("TBXM_MAINTENANCE", "false")
+}
+
+func clearRequiredEnv(t *testing.T) {
+	t.Helper()
+	for _, key := range []string{
+		"TBXM_HOST",
+		"TBXM_PORT",
+		"TBXM_ROOT",
+		"TBXM_ALLOW_DOTFILES",
+		"TBXM_COMPRESSION",
+		"TBXM_MAINTENANCE",
+	} {
+		t.Setenv(key, "")
+	}
+}
+
 func writeConfig(t *testing.T, overrides map[string]string) string {
 	t.Helper()
 	values := map[string]string{
@@ -43,7 +67,8 @@ func writeConfig(t *testing.T, overrides map[string]string) string {
 
 func loadWith(t *testing.T, overrides map[string]string) (Config, error) {
 	t.Helper()
-	return Load(writeConfig(t, overrides))
+	t.Setenv("TBXM_CONFIG", writeConfig(t, overrides))
+	return Load()
 }
 
 func TestLoadMaintenance(t *testing.T) {
@@ -53,6 +78,9 @@ func TestLoadMaintenance(t *testing.T) {
 	}
 	if !cfg.Maintenance {
 		t.Error("Maintenance = false; want true")
+	}
+	if cfg.Source != SourceFile {
+		t.Errorf("Source = %q; want %q", cfg.Source, SourceFile)
 	}
 }
 
@@ -109,7 +137,8 @@ func TestLoadRequiresVariablesExceptAllowDotfiles(t *testing.T) {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		cfg, err := Load(path)
+		t.Setenv("TBXM_CONFIG", path)
+		cfg, err := Load()
 		if err != nil {
 			t.Fatalf("Load() without TBXM_ALLOW_DOTFILES = %v; want success", err)
 		}
@@ -140,7 +169,8 @@ func TestLoadRequiresVariablesExceptAllowDotfiles(t *testing.T) {
 			if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Load(path); err == nil {
+			t.Setenv("TBXM_CONFIG", path)
+			if _, err := Load(); err == nil {
 				t.Errorf("Load() without %s succeeded; want an error", key)
 			}
 		})
@@ -163,8 +193,9 @@ func TestLoadAllowsCommentsBlankLinesAndQuotes(t *testing.T) {
 	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("TBXM_CONFIG", path)
 
-	cfg, err := Load(path)
+	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,49 +211,134 @@ func TestLoadRejectsMalformedAndUnknownSettings(t *testing.T) {
 		"invalid name":   "=value\n",
 	} {
 		t.Run(name, func(t *testing.T) {
+			clearRequiredEnv(t)
 			path := filepath.Join(t.TempDir(), "TBXWConfig")
 			if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Load(path); err == nil {
+			t.Setenv("TBXM_CONFIG", path)
+			if _, err := Load(); err == nil {
 				t.Error("Load() succeeded; want an error")
 			}
 		})
 	}
 }
 
-func TestLoadRejectsMissingFile(t *testing.T) {
-	if _, err := Load(filepath.Join(t.TempDir(), "TBXWConfig")); err == nil {
-		t.Error("Load() succeeded; want an error for a missing file")
-	}
-}
+func TestLoadFileTakesPrecedenceOverEnvironment(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("TBXM_MAINTENANCE", "false")
+	path := writeConfig(t, map[string]string{
+		"TBXM_PORT":        "9090",
+		"TBXM_MAINTENANCE": "true",
+	})
+	t.Setenv("TBXM_CONFIG", path)
 
-func TestLoadIgnoresEnvironmentVariables(t *testing.T) {
-	t.Setenv("TBXM_HOST", "0.0.0.0")
-	t.Setenv("TBXM_MAINTENANCE", "true")
-
-	cfg, err := loadWith(t, nil)
+	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Host != "127.0.0.1" || cfg.Maintenance {
-		t.Errorf("Load() picked up environment variables: %+v", cfg)
+	if cfg.Source != SourceFile {
+		t.Errorf("Source = %q; want %q", cfg.Source, SourceFile)
+	}
+	if cfg.Port != "9090" || !cfg.Maintenance {
+		t.Errorf("Load() = %+v; want values from configuration file", cfg)
+	}
+	if cfg.FileError != "" {
+		t.Errorf("FileError = %q; want empty", cfg.FileError)
+	}
+}
+
+func TestLoadFallsBackToEnvironment(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("TBXM_MAINTENANCE", "true")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Source != SourceEnvironment {
+		t.Errorf("Source = %q; want %q", cfg.Source, SourceEnvironment)
+	}
+	if !cfg.Maintenance {
+		t.Error("Maintenance = false; want true from environment")
+	}
+	if cfg.FileError == "" {
+		t.Error("FileError = empty; want the missing file error")
+	}
+}
+
+func TestLoadInvalidFileFallsBackToEnvironment(t *testing.T) {
+	setRequiredEnv(t)
+	for name, content := range map[string]string{
+		"unknown key":   "TBXM_HOST=127.0.0.1\nTBXM_UNKNOWN=true\n",
+		"missing value": "TBXM_HOST=127.0.0.1\n",
+		"malformed":     "not a setting\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "TBXWConfig")
+			if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("TBXM_CONFIG", path)
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.Source != SourceEnvironment {
+				t.Errorf("Source = %q; want %q", cfg.Source, SourceEnvironment)
+			}
+			if cfg.FileError == "" {
+				t.Error("FileError = empty; want the file error")
+			}
+		})
+	}
+}
+
+func TestLoadFailsWithoutFileOrEnvironment(t *testing.T) {
+	clearRequiredEnv(t)
+	t.Setenv("TBXM_CONFIG", filepath.Join(t.TempDir(), "TBXWConfig"))
+
+	if _, err := Load(); err == nil {
+		t.Error("Load() succeeded; want an error")
+	}
+}
+
+func TestLoadFileReloadSeesChanges(t *testing.T) {
+	path := writeConfig(t, map[string]string{"TBXM_MAINTENANCE": "false"})
+	t.Setenv("TBXM_CONFIG", path)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Maintenance {
+		t.Fatal("Maintenance = true; want false")
+	}
+
+	if err := os.WriteFile(path, []byte(strings.Replace(string(mustRead(t, path)), "TBXM_MAINTENANCE=false", "TBXM_MAINTENANCE=true", 1)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Maintenance {
+		t.Error("Maintenance = false after reload; want true")
 	}
 }
 
 func TestPath(t *testing.T) {
-	for _, value := range []string{"", "   "} {
-		t.Setenv("TBXM_CONFIG", value)
-		if _, err := Path(); err == nil {
-			t.Errorf("Path() with TBXM_CONFIG=%q succeeded; want an error", value)
-		}
+	t.Setenv("TBXM_CONFIG", "")
+	if got := Path(); got != RecommendedPath {
+		t.Errorf("Path() = %q; want %q", got, RecommendedPath)
+	}
+	t.Setenv("TBXM_CONFIG", "   ")
+	if got := Path(); got != RecommendedPath {
+		t.Errorf("Path() = %q; want %q", got, RecommendedPath)
 	}
 	t.Setenv("TBXM_CONFIG", "/etc/tbxm/TBXWConfig")
-	got, err := Path()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "/etc/tbxm/TBXWConfig" {
+	if got := Path(); got != "/etc/tbxm/TBXWConfig" {
 		t.Errorf("Path() = %q; want /etc/tbxm/TBXWConfig", got)
 	}
 }
@@ -249,4 +365,13 @@ func TestLoadRejectsFilesystemRoot(t *testing.T) {
 			}
 		})
 	}
+}
+
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

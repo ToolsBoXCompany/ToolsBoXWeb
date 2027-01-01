@@ -179,4 +179,33 @@ expect_body "home page" "$base/"
 
 stop_server
 
+start_legacy() {
+  env TBXM_CONFIG="$work/missing" TBXM_HOST=127.0.0.1 TBXM_PORT="$port" TBXM_ROOT="$site" \
+    TBXM_COMPRESSION=true TBXM_MAINTENANCE=false "$@" "$binary" >"$work/server.log" 2>&1 &
+  pid=$!
+  base="http://127.0.0.1:${port}"
+  for _ in $(seq 1 100); do
+    if curl -sS -o /dev/null "$base/" 2>/dev/null; then
+      return 0
+    fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+      cat "$work/server.log" >&2
+      fail "server exited before becoming ready"
+    fi
+    sleep 0.1
+  done
+  cat "$work/server.log" >&2
+  fail "server did not become ready on ${base}"
+}
+
+start_legacy
+
+grep -q "approximately 6 months" "$work/server.log" ||
+  fail "legacy environment fallback did not print the 6-month deprecation notice"
+grep -q "Server Edition branch" "$work/server.log" ||
+  fail "legacy environment fallback did not recommend Server Edition"
+expect_body "home page" "$base/"
+
+stop_server
+
 echo "Smoke test passed."
