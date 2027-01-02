@@ -90,7 +90,8 @@ page with a `Retry-After` header, regardless of the requested path or method.
 The page shown is `503.html` at the site root if it exists, otherwise a built-in
 default page. When `TBXM_HEALTHZ=true`, `GET /healthz` and `HEAD /healthz` return
 `200 OK` with a `text/plain` body of `OK` and `Cache-Control: no-store`, including
-while maintenance mode is active. Configuration is read at startup and
+while maintenance mode is active. The route takes precedence over any
+`healthz.html` file at the site root. Configuration is read at startup and
 reloaded in memory on `SIGHUP`. After editing `/opt/tbxm/TBXWConfig`, apply the
 changes without restarting the service:
 

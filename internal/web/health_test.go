@@ -2,6 +2,8 @@ package web
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -50,6 +52,22 @@ func TestHealthzEnabled(t *testing.T) {
 	other := request(t, handler, "/healthz/")
 	if other.Code != http.StatusNotFound {
 		t.Errorf("GET /healthz/ = %d; want 404", other.Code)
+	}
+}
+
+func TestHealthzShadowsStaticFile(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Healthz = true
+	if err := os.WriteFile(filepath.Join(cfg.Root, "healthz.html"), []byte("static health page"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(cfg)
+
+	for _, target := range []string{"/healthz", "/healthz.html"} {
+		got := request(t, handler, target)
+		if got.Code != http.StatusOK || got.Body.String() != "OK\n" {
+			t.Errorf("GET %s = %d %q; want 200 %q", target, got.Code, got.Body.String(), "OK\n")
+		}
 	}
 }
 

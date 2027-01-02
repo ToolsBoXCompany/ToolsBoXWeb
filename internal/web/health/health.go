@@ -5,7 +5,10 @@ import (
 	"strconv"
 )
 
-const path = "/healthz"
+const (
+	path       = "/healthz"
+	legacyPath = "/healthz.html"
+)
 
 var body = []byte("OK\n")
 
@@ -14,7 +17,7 @@ func Middleware(enabled bool, next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != path {
+		if r.URL.Path != path && r.URL.Path != legacyPath {
 			next.ServeHTTP(w, r)
 			return
 		}
