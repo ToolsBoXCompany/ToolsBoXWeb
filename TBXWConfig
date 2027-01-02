@@ -9,3 +9,5 @@ TBXM_ROOT=/var/www/tbxm
 TBXM_ALLOW_DOTFILES=
 TBXM_COMPRESSION=true
 TBXM_MAINTENANCE=false
+# Optional; when omitted or false, /healthz does not exist.
+# TBXM_HEALTHZ=false

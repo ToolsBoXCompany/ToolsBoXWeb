@@ -15,6 +15,7 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("TBXM_ROOT", t.TempDir())
 	t.Setenv("TBXM_COMPRESSION", "true")
 	t.Setenv("TBXM_MAINTENANCE", "false")
+	t.Setenv("TBXM_HEALTHZ", "")
 }
 
 func clearRequiredEnv(t *testing.T) {
@@ -26,6 +27,7 @@ func clearRequiredEnv(t *testing.T) {
 		"TBXM_ALLOW_DOTFILES",
 		"TBXM_COMPRESSION",
 		"TBXM_MAINTENANCE",
+		"TBXM_HEALTHZ",
 	} {
 		t.Setenv(key, "")
 	}
@@ -53,6 +55,7 @@ func writeConfig(t *testing.T, overrides map[string]string) string {
 		"TBXM_ALLOW_DOTFILES",
 		"TBXM_COMPRESSION",
 		"TBXM_MAINTENANCE",
+		"TBXM_HEALTHZ",
 	} {
 		if value, ok := values[key]; ok {
 			b.WriteString(key + "=" + value + "\n")
@@ -96,6 +99,38 @@ func TestLoadMaintenanceFalse(t *testing.T) {
 
 func TestLoadMaintenanceRejectsInvalidValue(t *testing.T) {
 	if _, err := loadWith(t, map[string]string{"TBXM_MAINTENANCE": "yes"}); err == nil {
+		t.Error("Load() succeeded; want an error for an invalid boolean")
+	}
+}
+
+func TestLoadHealthzOptional(t *testing.T) {
+	cfg, err := loadWith(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Healthz {
+		t.Error("Healthz = true; want false when TBXM_HEALTHZ is omitted")
+	}
+
+	cfg, err = loadWith(t, map[string]string{"TBXM_HEALTHZ": "true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Healthz {
+		t.Error("Healthz = false; want true")
+	}
+
+	cfg, err = loadWith(t, map[string]string{"TBXM_HEALTHZ": "false"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Healthz {
+		t.Error("Healthz = true; want false")
+	}
+}
+
+func TestLoadHealthzRejectsInvalidValue(t *testing.T) {
+	if _, err := loadWith(t, map[string]string{"TBXM_HEALTHZ": "yes"}); err == nil {
 		t.Error("Load() succeeded; want an error for an invalid boolean")
 	}
 }
@@ -251,6 +286,7 @@ func TestLoadFileTakesPrecedenceOverEnvironment(t *testing.T) {
 func TestLoadFallsBackToEnvironment(t *testing.T) {
 	setRequiredEnv(t)
 	t.Setenv("TBXM_MAINTENANCE", "true")
+	t.Setenv("TBXM_HEALTHZ", "true")
 
 	cfg, err := Load()
 	if err != nil {
@@ -261,6 +297,9 @@ func TestLoadFallsBackToEnvironment(t *testing.T) {
 	}
 	if !cfg.Maintenance {
 		t.Error("Maintenance = false; want true from environment")
+	}
+	if !cfg.Healthz {
+		t.Error("Healthz = false; want true from environment")
 	}
 	if cfg.FileError == "" {
 		t.Error("FileError = empty; want the missing file error")

@@ -23,6 +23,7 @@ var knownKeys = map[string]bool{
 	"TBXM_ALLOW_DOTFILES": true,
 	"TBXM_COMPRESSION":    true,
 	"TBXM_MAINTENANCE":    true,
+	"TBXM_HEALTHZ":        true,
 }
 
 // Source tells where the active configuration was loaded from.
@@ -43,6 +44,10 @@ type Config struct {
 	Compression bool
 
 	Maintenance bool
+
+	// Healthz enables the /healthz endpoint. It is optional and disabled by
+	// default.
+	Healthz bool
 
 	// Source is where the configuration was loaded from.
 	Source Source
@@ -136,6 +141,9 @@ func buildConfig(get func(string) string) (Config, error) {
 	if cfg.Maintenance, err = requiredBool(get, "TBXM_MAINTENANCE"); err != nil {
 		return Config{}, err
 	}
+	if cfg.Healthz, err = optionalBool(get, "TBXM_HEALTHZ"); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
 }
 
@@ -177,7 +185,7 @@ func readFile(path string) (map[string]string, error) {
 
 func hasLegacyEnv() bool {
 	for key := range knownKeys {
-		if key == "TBXM_ALLOW_DOTFILES" {
+		if key == "TBXM_ALLOW_DOTFILES" || key == "TBXM_HEALTHZ" {
 			continue
 		}
 		if os.Getenv(key) != "" {
@@ -208,6 +216,18 @@ func requiredBool(get func(string) string, key string) (bool, error) {
 	value, err := requiredValue(get, key)
 	if err != nil {
 		return false, err
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("%s must be true or false", key)
+	}
+	return parsed, nil
+}
+
+func optionalBool(get func(string) string, key string) (bool, error) {
+	value := get(key)
+	if value == "" {
+		return false, nil
 	}
 	parsed, err := strconv.ParseBool(value)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"tbxm/internal/web/cache"
 	"tbxm/internal/web/compress"
 	"tbxm/internal/web/files"
+	"tbxm/internal/web/health"
 	"tbxm/internal/web/maintenance"
 	"tbxm/internal/web/security"
 	"tbxm/internal/web/urls"
@@ -28,6 +29,7 @@ func NewHandler(cfg config.Config) http.Handler {
 	handler = security.HideGit(handler)
 	handler = security.AllowMethods(handler)
 	handler = maintenance.Middleware(cfg.Maintenance, cfg.Root, handler)
+	handler = health.Middleware(cfg.Healthz, handler)
 	handler = security.Headers(handler)
 	return handler
 }

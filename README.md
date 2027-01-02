@@ -64,6 +64,7 @@ quotes. The file contains:
 | `TBXM_ALLOW_DOTFILES` | no | Comma-separated dot-prefixed names to serve, e.g. `.nojekyll`; `.ht*` names are rejected (defaults to empty) |
 | `TBXM_COMPRESSION` | yes | Gzip text responses (HTML, CSS, JavaScript, JSON, SVG) for clients that accept it (`true` or `false`) |
 | `TBXM_MAINTENANCE` | yes | Serve a `503` maintenance page for every request (`true` or `false`) |
+| `TBXM_HEALTHZ` | no | Enable the `GET /healthz` and `HEAD /healthz` endpoint returning `200 OK` with `OK` (`true` or `false`; defaults to `false`, so the route does not exist unless enabled) |
 
 The server refuses to start if the configuration file is missing and no valid
 legacy environment variables are set, if any required variable is missing or
@@ -87,7 +88,9 @@ a built-in default page.
 When `TBXM_MAINTENANCE=true`, every request receives a `503 Service Unavailable`
 page with a `Retry-After` header, regardless of the requested path or method.
 The page shown is `503.html` at the site root if it exists, otherwise a built-in
-default page. Configuration is read at startup and
+default page. When `TBXM_HEALTHZ=true`, `GET /healthz` and `HEAD /healthz` return
+`200 OK` with a `text/plain` body of `OK` and `Cache-Control: no-store`, including
+while maintenance mode is active. Configuration is read at startup and
 reloaded in memory on `SIGHUP`. After editing `/opt/tbxm/TBXWConfig`, apply the
 changes without restarting the service:
 
@@ -248,6 +251,7 @@ gh attestation verify server --repo ToolsBoXCompany/ToolsBoXWeb
 - `internal/web/security`: `.git`/`.env` filtering and security headers.
 - `internal/web/files`: static files without directory listings.
 - `internal/web/maintenance`: maintenance page and its embedded default.
+- `internal/web/health`: optional `/healthz` endpoint.
 - `internal/web/cache`: HTTP cache policy.
 - `internal/web/*_test.go`: integration tests grouped by web feature.
 
