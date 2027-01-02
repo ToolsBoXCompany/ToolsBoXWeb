@@ -138,7 +138,7 @@ func buildConfig(get func(string) string) (Config, error) {
 	if cfg.Compression, err = requiredBool(get, "TBXM_COMPRESSION"); err != nil {
 		return Config{}, err
 	}
-	if cfg.Maintenance, err = requiredBool(get, "TBXM_MAINTENANCE"); err != nil {
+	if cfg.Maintenance, err = optionalBool(get, "TBXM_MAINTENANCE"); err != nil {
 		return Config{}, err
 	}
 	if cfg.Healthz, err = optionalBool(get, "TBXM_HEALTHZ"); err != nil {
@@ -185,7 +185,7 @@ func readFile(path string) (map[string]string, error) {
 
 func hasLegacyEnv() bool {
 	for key := range knownKeys {
-		if key == "TBXM_ALLOW_DOTFILES" || key == "TBXM_HEALTHZ" {
+		if key == "TBXM_ALLOW_DOTFILES" || key == "TBXM_MAINTENANCE" || key == "TBXM_HEALTHZ" {
 			continue
 		}
 		if os.Getenv(key) != "" {

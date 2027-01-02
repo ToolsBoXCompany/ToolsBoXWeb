@@ -159,7 +159,7 @@ func TestLoadAcceptsValidPorts(t *testing.T) {
 	}
 }
 
-func TestLoadRequiresVariablesExceptAllowDotfiles(t *testing.T) {
+func TestLoadRequiresVariablesExceptOptionalOnes(t *testing.T) {
 	if _, err := loadWith(t, map[string]string{"TBXM_ALLOW_DOTFILES": ""}); err != nil {
 		t.Errorf("Load() with empty TBXM_ALLOW_DOTFILES = %v; want success", err)
 	}
@@ -182,12 +182,29 @@ func TestLoadRequiresVariablesExceptAllowDotfiles(t *testing.T) {
 		}
 	})
 
+	t.Run("TBXM_MAINTENANCE omitted", func(t *testing.T) {
+		root := t.TempDir()
+		content := "TBXM_HOST=127.0.0.1\nTBXM_PORT=8080\nTBXM_ROOT=" + root +
+			"\nTBXM_COMPRESSION=true\n"
+		path := filepath.Join(t.TempDir(), "TBXWConfig")
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("TBXM_CONFIG", path)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() without TBXM_MAINTENANCE = %v; want success", err)
+		}
+		if cfg.Maintenance {
+			t.Error("Maintenance = true; want false when omitted")
+		}
+	})
+
 	for _, key := range []string{
 		"TBXM_HOST",
 		"TBXM_PORT",
 		"TBXM_ROOT",
 		"TBXM_COMPRESSION",
-		"TBXM_MAINTENANCE",
 	} {
 		t.Run(key, func(t *testing.T) {
 			path := writeConfig(t, nil)

@@ -63,13 +63,14 @@ quotes. The file contains:
 | `TBXM_ROOT` | yes | Existing directory containing the site; `/` is rejected |
 | `TBXM_ALLOW_DOTFILES` | no | Comma-separated dot-prefixed names to serve, e.g. `.nojekyll`; `.ht*` names are rejected (defaults to empty) |
 | `TBXM_COMPRESSION` | yes | Gzip text responses (HTML, CSS, JavaScript, JSON, SVG) for clients that accept it (`true` or `false`) |
-| `TBXM_MAINTENANCE` | yes | Serve a `503` maintenance page for every request (`true` or `false`) |
+| `TBXM_MAINTENANCE` | no | Serve a `503` maintenance page for every request (`true` or `false`; defaults to `false`) |
 | `TBXM_HEALTHZ` | no | Enable the `GET /healthz` and `HEAD /healthz` endpoint returning `200 OK` with `OK` (`true` or `false`; defaults to `false`, so the route does not exist unless enabled) |
 
 The server refuses to start if the configuration file is missing and no valid
 legacy environment variables are set, if any required variable is missing or
 empty, if an unknown setting is present, or if `TBXM_PORT` is not a valid port,
-except `TBXM_ALLOW_DOTFILES`, which is optional.
+except `TBXM_ALLOW_DOTFILES`, `TBXM_MAINTENANCE`, and `TBXM_HEALTHZ`, which are
+optional.
 
 For local development, create a file with the same settings and point
 `TBXM_CONFIG` at it:
