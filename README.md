@@ -380,11 +380,11 @@ For a pre-release, the changelog covers all commits since the latest release
 latest stable release, including changes that shipped in pre-releases in
 between.
 
-Each release ships `server.sha256` and a signed build provenance attestation. To
+Each release ships `checksums.txt` and a signed build provenance attestation. To
 verify a downloaded binary:
 
 ```sh
-sha256sum -c server.sha256
+sha256sum -c checksums.txt
 gh attestation verify server --repo ToolsBoXCompany/ToolsBoXWeb
 ```
 

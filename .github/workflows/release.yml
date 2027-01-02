@@ -142,7 +142,7 @@ jobs:
         run: ./scripts/smoke-test.sh ./server
 
       - name: Compute the checksum
-        run: sha256sum server > server.sha256
+        run: sha256sum server > checksums.txt
 
       - name: Attest the build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -155,7 +155,7 @@ jobs:
           name: server
           path: |
             server
-            server.sha256
+            checksums.txt
           if-no-files-found: error
 
   release:
@@ -179,7 +179,7 @@ jobs:
 
       - name: Make the release binary executable
         run: |
-          sha256sum -c server.sha256
+          sha256sum -c checksums.txt
           chmod +x server
 
       - name: Generate the release notes
@@ -330,7 +330,7 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             server
-            server.sha256
+            checksums.txt
 
       - name: Mirror the repository to GitLab
         if: ${{ github.ref != 'refs/heads/server-edition' }}
@@ -380,10 +380,10 @@ jobs:
 
           PAYLOAD=$(jq -n --arg tag "$TAG" --arg name "$RELEASE_NAME" --arg desc "$BODY" \
             --arg server "${DOWNLOAD_BASE}/server" \
-            --arg checksum "${DOWNLOAD_BASE}/server.sha256" \
+            --arg checksum "${DOWNLOAD_BASE}/checksums.txt" \
             '{tag_name: $tag, name: $name, description: $desc,
               assets: {links: [{name: "server", url: $server},
-                               {name: "server.sha256", url: $checksum}]}}')
+                               {name: "checksums.txt", url: $checksum}]}}')
 
           STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H "PRIVATE-TOKEN: ${GITLAB_TOKEN}" "$API/$TAG")
           if [ "$STATUS" = "200" ]; then
